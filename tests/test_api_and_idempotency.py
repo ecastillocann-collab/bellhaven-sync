@@ -52,7 +52,7 @@ def test_dry_run_approve_sends_no_writes(tmp_path):
         r = c.post(f"/api/proposals/{p['id']}/approve", json={"note": "ok"})
         assert r.status_code == 200
         body = r.json()
-        assert body["status"] == "approved"
+        assert body["status"] == "simulated"
         assert body["execution"]["mode"] == "dry_run"
         assert all(s["simulated"] for s in body["execution"]["steps"])
     chow = _find(c, "chow_split", "001A34WFSUYHCRBLFT")
@@ -178,11 +178,12 @@ def test_rerun_is_idempotent_after_decisions(tmp_path):
     for _ in range(2):
         summary = c.post("/api/sync", json={"source": "fixtures"}).json()
         assert summary["persistence"]["new"] == 0
-        assert summary["persistence"]["already_decided"] == 2
+        assert summary["persistence"]["already_decided"] == 1
+        assert summary["persistence"]["unchanged_simulated"] == 1
     rows = c.get("/api/proposals").json()
     assert len(rows) == 27
     statuses = {r["id"]: r["status"] for r in rows}
-    assert statuses[a["id"]] == "approved" and statuses[b["id"]] == "rejected"
+    assert statuses[a["id"]] == "simulated" and statuses[b["id"]] == "rejected"
     assert sum(1 for v in statuses.values() if v == "pending") == 25
 
 

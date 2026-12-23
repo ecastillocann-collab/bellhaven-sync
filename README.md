@@ -11,6 +11,21 @@ Bellhaven's public website lists its communities. The CRM holds the accounts sal
 3. Put your candidate token in `.env` as `CRM_API_TOKEN=...`, then run `start.bat` again.
 4. The browser opens `http://127.0.0.1:8000`.
 
+### Practice runs with a demo database
+
+Double-click `start_demo.bat`. It forces dry-run, uses a separate database (`data/demo.db`), and loads the saved fixtures, so it opens without a token. The **Run Sync** button in the app still reads the live site and CRM (GET only) and needs the token.
+
+On any OS, set `DB_PATH=demo.db` in `.env` or the shell to use a separate database. Relative paths start at the repo root.
+
+To start over, stop the app and run:
+
+```bash
+python run.py --reset-db                       # deletes only the SQLite file selected by DB_PATH
+DB_PATH=data/demo.db python run.py --reset-db  # demo DB; in cmd.exe run  set "DB_PATH=data/demo.db"  first
+```
+
+The reset also removes that file's `-journal`, `-wal`, and `-shm` sidecars if present.
+
 Manual setup (any OS):
 
 ```bash
@@ -31,7 +46,8 @@ python run.py report --out reports             # pending proposals as JSON + Mar
 
 ## Safety guardrails
 
-- `SYNC_MODE=dry_run` is the default. In dry-run, Approve records the decision and stores a simulated result. The CRM client returns before any HTTP write is sent.
+- `SYNC_MODE=dry_run` is the default. In dry-run, Approve marks the proposal `simulated` and stores the simulated result. The CRM client returns before any HTTP write is sent.
+- A `simulated` proposal is still open. It can be approved later in live mode, which sends the writes and marks it `approved`, or it can be rejected. Approving it again in dry-run changes nothing.
 - `SYNC_MODE=live` is required before Approve sends `POST`/`PATCH`. The header badge shows **DRY-RUN** or **LIVE**.
 - Reject never contacts the CRM.
 - Sync, the CLI, and the daily GitHub Action only read (GET).
@@ -86,13 +102,13 @@ Bellhaven website (HTML)          CRM API (/api/v1/accounts, GET)
 
 ### Idempotency
 
-Each proposal stores a fingerprint over its logical key and the source fields behind it. Re-running sync leaves approved and rejected proposals alone. If the source data changes, the fingerprint changes: a new pending proposal is created and any older pending version is marked superseded.
+Each proposal stores a fingerprint over its logical key and the source fields behind it. Re-running sync leaves approved and rejected proposals alone, and a `simulated` proposal stays `simulated` and open. If the source data changes, the fingerprint changes: a new pending proposal is created and any older open version is marked superseded.
 
 ## Review UI
 
 - Mode badge and banner (DRY-RUN / LIVE), **Run Sync**, **Audit Log**.
-- KPI strip: pending, approved, rejected, confident no-op matches, pending by category.
-- Tabs: All, CHOW Split, Re-Parent, Field Fix, Create, Duplicate, Kettering 3-Way, Missing from Website, Decided.
+- KPI strip: pending (includes simulated), simulated, approved, rejected, confident no-op matches, pending by category.
+- Tabs: All, CHOW Split, Re-Parent, Field Fix, Create, Duplicate, Kettering 3-Way, Missing from Website, Simulated, Decided.
 - Detail pane: website vs CRM evidence table with differing fields highlighted, billing badge showing lifetime revenue and outstanding AR (highlighted when both > 0), exact JSON payload per step, Approve / Reject with optional note.
 
 ## Tests

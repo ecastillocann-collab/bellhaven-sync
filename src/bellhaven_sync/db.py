@@ -3,7 +3,10 @@
 Each proposal has a deterministic fingerprint over its logical key plus the source fields
 that drive it. Re-running sync never re-opens an approved/rejected proposal with the same
 fingerprint. If the source data changes, the fingerprint changes and a new proposal is queued;
-the older pending version (same logical key, different fingerprint) is marked superseded.
+the older open version (same logical key, different fingerprint) is marked superseded.
+
+A dry-run approval is stored as `simulated`. That is still an open status: the proposal stays in
+the review queue and can later be approved in live mode or rejected.
 """
 from __future__ import annotations
 
@@ -12,6 +15,8 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+OPEN_STATUSES = ("pending", "failed", "simulated")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
@@ -109,7 +114,7 @@ def finish_run(conn: sqlite3.Connection, run_id: int, **fields: Any) -> None:
 
 def upsert_proposals(conn: sqlite3.Connection, proposals: list, run_id: int) -> dict[str, int]:
     """Insert new proposals; keep decided ones untouched. Returns counters."""
-    stats = {"new": 0, "unchanged_pending": 0, "already_decided": 0, "superseded": 0}
+    stats = {"new": 0, "unchanged_pending": 0, "unchanged_simulated": 0, "already_decided": 0, "superseded": 0}
     ts = now()
     current_fps = {p.fingerprint for p in proposals}
     for p in proposals:
@@ -118,15 +123,17 @@ def upsert_proposals(conn: sqlite3.Connection, proposals: list, run_id: int) -> 
             conn.execute("UPDATE proposals SET last_seen_run=?, updated_at=? WHERE id=?", (run_id, ts, existing["id"]))
             if existing["status"] == "pending":
                 stats["unchanged_pending"] += 1
+            elif existing["status"] == "simulated":
+                stats["unchanged_simulated"] += 1
             elif existing["status"] == "superseded":
                 conn.execute("UPDATE proposals SET status='pending' WHERE id=?", (existing["id"],))
                 stats["new"] += 1
             else:
                 stats["already_decided"] += 1
             continue
-        # Source changed for the same logical proposal: retire older pending versions.
+        # Source changed for the same logical proposal: retire older open versions.
         old = conn.execute(
-            "SELECT id FROM proposals WHERE logical_key=? AND status IN ('pending','failed')",
+            "SELECT id FROM proposals WHERE logical_key=? AND status IN ('pending','failed','simulated')",
             (p.logical_key,),
         ).fetchall()
         for o in old:
@@ -142,15 +149,27 @@ def upsert_proposals(conn: sqlite3.Connection, proposals: list, run_id: int) -> 
              json.dumps([s.model_dump() for s in p.steps]), json.dumps(p.flags), run_id, run_id, ts, ts),
         )
         stats["new"] += 1
-    # Pending proposals no longer produced at all (e.g. fixed upstream) are superseded.
+    # Pending or simulated proposals no longer produced at all (e.g. fixed upstream) are superseded.
     keys = {p.logical_key for p in proposals}
-    for r in conn.execute("SELECT id, fingerprint, logical_key FROM proposals WHERE status='pending'").fetchall():
+    for r in conn.execute("SELECT id, fingerprint, logical_key, execution FROM proposals "
+                          "WHERE status IN ('pending','simulated')").fetchall():
+        if real_steps(json.loads(r["execution"]) if r["execution"] else None):
+            continue  # partially applied in live mode: keep it so the remaining steps can be finished
         if r["fingerprint"] not in current_fps and r["logical_key"] not in keys:
             conn.execute("UPDATE proposals SET status='superseded', updated_at=? WHERE id=?", (ts, r["id"]))
             log(conn, "superseded", r["id"], detail={"reason": "no longer proposed by latest sync"})
             stats["superseded"] += 1
     conn.commit()
     return stats
+
+
+def real_steps(execution: dict | None) -> list[dict]:
+    """Step results that came from real CRM calls, leaving out dry-run simulations."""
+    return [s for s in (execution or {}).get("steps", []) if not s.get("simulated")]
+
+
+def list_open(conn: sqlite3.Connection) -> list[dict]:
+    return [p for p in list_proposals(conn) if p["status"] in OPEN_STATUSES]
 
 
 def list_proposals(conn: sqlite3.Connection, status: str | None = None, category: str | None = None) -> list[dict]:

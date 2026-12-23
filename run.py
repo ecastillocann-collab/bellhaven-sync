@@ -6,6 +6,7 @@
                                       offline sync from saved HTML + CRM snapshot
   python run.py sync --snapshot DIR   offline sync from audited JSON snapshot
   python run.py report --out reports  export pending proposals (JSON + Markdown)
+  python run.py --reset-db            delete the SQLite DB selected by DB_PATH, nothing else
 """
 from __future__ import annotations
 
@@ -19,8 +20,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from bellhaven_sync.config import load_settings  # noqa: E402
 
 
+def reset_db(db_path: str) -> int:
+    """Delete one SQLite file and its sidecars."""
+    path = Path(db_path)
+    if not path.exists():
+        print(f"No database at {path}; nothing to reset.")
+        return 0
+    if not path.is_file():
+        print(f"Refusing to reset {path}: not a file.", file=sys.stderr)
+        return 1
+    try:
+        with path.open("rb") as f:
+            header = f.read(16)
+        if header and header != b"SQLite format 3\x00":
+            print(f"Refusing to reset {path}: not a SQLite database.", file=sys.stderr)
+            return 1
+        for p in [path] + [Path(f"{path}{ext}") for ext in ("-journal", "-wal", "-shm")]:
+            if p.is_file():
+                p.unlink()
+                print(f"Removed {p}")
+    except OSError as e:
+        print(f"Could not remove the database ({e}). Stop the app and try again.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Bellhaven website-to-CRM sync")
+    ap.add_argument("--reset-db", action="store_true",
+                    help="delete the SQLite database selected by DB_PATH, then exit")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="start the review UI")
     s.add_argument("--host")
@@ -31,8 +59,14 @@ def main() -> int:
     y.add_argument("--report", help="also export pending report to this directory")
     rp = sub.add_parser("report", help="export pending proposals")
     rp.add_argument("--out", default="reports")
+    sub.add_parser("reset-db", help="same as --reset-db")
     args = ap.parse_args()
+    if args.reset_db and args.cmd not in (None, "reset-db"):
+        ap.error("--reset-db cannot be combined with another command")
     settings = load_settings()
+
+    if args.reset_db or args.cmd == "reset-db":
+        return reset_db(settings.db_path)
 
     if args.cmd in (None, "serve"):
         import uvicorn

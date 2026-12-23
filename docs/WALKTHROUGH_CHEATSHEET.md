@@ -2,7 +2,7 @@
 
 ## Setup on Windows
 
-`start.bat` → `.env` with `CRM_API_TOKEN` → browser at `http://127.0.0.1:8000`. Offline demo: `python run.py sync --fixtures tests/fixtures`.
+`start.bat` → `.env` with `CRM_API_TOKEN` → browser at `http://127.0.0.1:8000`. For practice runs use `start_demo.bat`: dry-run, saved fixtures, and a separate `data/demo.db`, so the real review queue is untouched.
 
 ## 2-minute demo script
 
@@ -11,8 +11,13 @@
 3. **(0:30)** **CHOW Split** tab → Marietta. Point at the billing badge ($51,250 revenue, $3,800 AR). Show step 1 POST under Bellhaven and step 2 PATCH on the old account with only `chow_current_account` + note.
 4. **(0:55)** **Kettering 3-Way** tab. Show one create and three duplicate links, plus the "Needs reviewer decision" flag.
 5. **(1:15)** **Missing from Website** tab → Sandusky. Show the Millstone note and $130,000 / $5,200.
-6. **(1:30)** Approve one item, reject another. **Recommended Reject: Grove City (`001TZCSTBZFM6K5BGN`, Field Fixes tab).** It is already correctly linked under Bellhaven with the right address; the only proposed change is the cosmetic name tweak "Bellhaven Rehab and Nursing of Grove City" → "Bellhaven Rehabilitation & Nursing of Grove City". Rejecting it meets the "reject one" requirement on camera without leaving bad CRM data behind. Pick something clear-cut to Approve, such as the Marietta CHOW split or Portsmouth's transposed ZIP. Open **Audit Log** to show both decisions and the simulated responses.
-7. **(1:45)** Click **Run Sync** again. The decided items do not come back.
+6. **(1:30)** Decide on proposals by weighing the evidence:
+   - **Grove City (`001TZCSTBZFM6K5BGN`, Field Fix tab): a reviewer might reasonably reject this.** The account is already linked under Bellhaven with the right address. The only change is a cosmetic rename, "Bellhaven Rehab and Nursing of Grove City" → "Bellhaven Rehabilitation & Nursing of Grove City". Approving is also defensible if CRM names should match the website exactly.
+   - **Marietta (CHOW Split tab): a good example to approve.** The account sits under another parent with both revenue and AR above zero, so the SOP calls for a new Bellhaven account linked from the old one.
+   - **Portsmouth (Field Fix tab): a good example to approve.** The CRM ZIP has transposed digits, and the website address supports the correction.
+
+   In dry-run, Approve marks a proposal `simulated` and it stays open. **Audit Log** shows each decision and the simulated responses.
+7. **(1:45)** Click **Run Sync** again. Rejected items do not come back, and simulated items stay open as `simulated` without duplicates.
 
 ## Likely questions
 
@@ -30,7 +35,7 @@
 
 **What if `Needs Review` is rejected by the API?** It is a confirmed valid status. If a 422 still comes back, the proposal is marked failed, the API error is shown in Execution, and an "Approve with note-only fallback" button appears.
 
-**How is re-running safe?** Each proposal has a fingerprint over its logical key and source fields. Approved and rejected fingerprints are not re-queued. If the source changes, a new proposal is created and the old pending version is superseded.
+**How is re-running safe?** Each proposal has a fingerprint over its logical key and source fields. Approved and rejected fingerprints are not re-queued. A `simulated` proposal stays open and can still be approved in live mode. If the source changes, a new proposal is created and the old open version is superseded.
 
 **What if a multi-step approval fails halfway?** Completed steps are recorded. Re-approving resumes from the failed step and does not repeat the create. Covered by a test.
 

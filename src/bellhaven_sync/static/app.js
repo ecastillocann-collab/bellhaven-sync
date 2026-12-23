@@ -4,11 +4,12 @@ const LABELS = {
 };
 const TABS = [["all", "All"], ["chow_split", "CHOW Split"], ["reparent", "Re-Parent"], ["field_fix", "Field Fix"],
   ["create", "Create"], ["duplicate", "Duplicate"], ["kettering", "Kettering 3-Way"],
-  ["missing_from_website", "Missing from Website"], ["decided", "Decided"]];
+  ["missing_from_website", "Missing from Website"], ["simulated", "Simulated"], ["decided", "Decided"]];
 const FIELDS = [["name", "Name"], ["parent_name", "Parent"], ["street", "Street"], ["city", "City"], ["state", "State"],
   ["zip", "ZIP"], ["care", "Care type"], ["status", "Status"], ["phone", "Phone"], ["lifetime_revenue", "Lifetime revenue"],
   ["outstanding_ar", "Outstanding AR"], ["account_id", "Account ID"]];
 
+const isOpen = (p) => ["pending", "failed", "simulated"].includes(p.status);
 let state = { status: null, proposals: [], tab: "all", selected: null };
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -37,7 +38,7 @@ function renderHeader() {
   const banner = $("#mode-banner");
   banner.className = "banner " + (dry ? "dry" : "live");
   banner.textContent = dry
-    ? "DRY-RUN mode: Approve records the decision and simulates the writes. No POST/PATCH is sent to the CRM. Set SYNC_MODE=live in .env to apply approved changes."
+    ? "DRY-RUN mode: Approve marks a proposal as simulated. No POST/PATCH is sent to the CRM, and the proposal stays open until it is approved in live mode (SYNC_MODE=live) or rejected."
     : "LIVE mode: Approve sends the previewed POST/PATCH calls to the CRM immediately.";
 }
 
@@ -45,7 +46,8 @@ function renderKpis() {
   const s = state.status.by_status || {};
   const run = state.status.latest_run && state.status.latest_run.summary;
   const k = [
-    ["Pending", (s.pending || 0) + (s.failed || 0)], ["Approved", s.approved || 0], ["Rejected", s.rejected || 0],
+    ["Pending", (s.pending || 0) + (s.failed || 0) + (s.simulated || 0)],
+    ["Simulated (still pending)", s.simulated || 0], ["Approved", s.approved || 0], ["Rejected", s.rejected || 0],
     ["Confident matches (no-op)", run ? run.confident_matches_noop : "–"],
   ];
   for (const key of Object.keys(LABELS)) k.push([LABELS[key] + " pending", (state.status.pending_by_category || {})[key] || 0]);
@@ -53,10 +55,10 @@ function renderKpis() {
 }
 
 function visible() {
-  const open = (p) => p.status === "pending" || p.status === "failed";
-  if (state.tab === "all") return state.proposals.filter(open);
-  if (state.tab === "decided") return state.proposals.filter((p) => !open(p));
-  return state.proposals.filter((p) => open(p) && p.category === state.tab);
+  if (state.tab === "all") return state.proposals.filter(isOpen);
+  if (state.tab === "simulated") return state.proposals.filter((p) => p.status === "simulated");
+  if (state.tab === "decided") return state.proposals.filter((p) => !isOpen(p));
+  return state.proposals.filter((p) => isOpen(p) && p.category === state.tab);
 }
 
 function renderTabs() {
@@ -69,12 +71,14 @@ function renderList() {
   $("#list").innerHTML = items.length ? items.map((p) => `
     <div class="item ${p.category} ${p.id === state.selected ? "selected" : ""}" data-id="${p.id}">
       <div class="t">${esc(p.title)}</div>
-      <div class="m"><span class="pill">${esc(LABELS[p.category] || p.category)}</span>${esc(p.status)} · #${p.id}</div>
+      <div class="m"><span class="pill">${esc(LABELS[p.category] || p.category)}</span>${p.status === "simulated" ? statusPill(p.status) : esc(p.status)} · #${p.id}</div>
     </div>`).join("") : `<p class="muted">Nothing here.</p>`;
   document.querySelectorAll(".item").forEach((el) => el.onclick = () => {
     state.selected = Number(el.dataset.id); renderList(); renderDetail(state.proposals.find((p) => p.id === state.selected));
   });
 }
+
+function statusPill(s) { return `<span class="pill status-${esc(s)}">${esc(s)}</span>`; }
 
 function webRow(w) {
   if (!w) return null;
@@ -123,15 +127,16 @@ function stepsPreview(p) {
 
 function executionView(p) {
   if (!p.execution) return "";
-  return `<h3>Execution (${esc(p.execution.mode)})</h3><pre>${esc(JSON.stringify(p.execution, null, 2))}</pre>`;
+  return `<h3>${p.execution.mode === "dry_run" ? "Simulated execution" : "Execution"} (${esc(p.execution.mode)})</h3><pre>${esc(JSON.stringify(p.execution, null, 2))}</pre>`;
 }
 
 function renderDetail(p) {
   if (!p) { $("#detail").innerHTML = `<p class="muted">Select a proposal.</p>`; return; }
-  const open = p.status === "pending" || p.status === "failed";
+  const open = isOpen(p);
+  const alreadySimulated = p.status === "simulated" && state.status.dry_run;
   const needsFallback = p.status === "failed" && p.execution && (p.execution.steps || []).some((s) => s.fallback_available);
   $("#detail").innerHTML = `
-    <div><span class="pill">${esc(LABELS[p.category] || p.category)}</span><span class="pill status-${esc(p.status)}">${esc(p.status)}</span>
+    <div><span class="pill">${esc(LABELS[p.category] || p.category)}</span>${statusPill(p.status)}
       ${(p.flags || []).map((f) => `<span class="pill flag">${esc(f)}</span>`).join("")}</div>
     <h2>${esc(p.title)}</h2>
     <p>${esc(p.reason)}</p>
@@ -142,12 +147,13 @@ function renderDetail(p) {
     ${p.operator_note ? `<p class="muted">Operator note: ${esc(p.operator_note)}</p>` : ""}
     ${open ? `<div class="decide">
         <input id="op-note" placeholder="Optional operator note">
-        <button class="btn" id="approve">${state.status.dry_run ? "Approve (dry-run)" : "Approve &amp; write to CRM"}</button>
+        ${alreadySimulated ? `<span class="muted">Simulated, not applied. Approve in live mode to write.</span>`
+          : `<button class="btn" id="approve">${state.status.dry_run ? "Approve (dry-run)" : "Approve &amp; write to CRM"}</button>`}
         ${needsFallback ? `<button class="btn" id="fallback">Approve with note-only fallback</button>` : ""}
         <button class="btn danger" id="reject">Reject</button>
       </div>` : ""}`;
   if (open) {
-    $("#approve").onclick = () => decide(p.id, "approve", false);
+    if (!alreadySimulated) $("#approve").onclick = () => decide(p.id, "approve", false);
     $("#reject").onclick = () => decide(p.id, "reject", false);
     if (needsFallback) $("#fallback").onclick = () => decide(p.id, "approve", true);
   }
@@ -158,7 +164,7 @@ async function decide(id, action, fallback) {
   try {
     const res = await api(`/api/proposals/${id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note, fallback }) });
     if (res.status === "failed") toast("CRM rejected a write. See Execution for the API error" + ((res.execution.steps || []).some((s) => s.fallback_available) ? " — a note-only fallback is available." : "."));
-    else toast(`Proposal #${id} ${res.status}${res.execution && res.execution.mode === "dry_run" ? " (simulated, no CRM write)" : ""}`);
+    else toast(`Proposal #${id} ${res.status}${res.status === "simulated" ? " (no CRM write, still open)" : ""}`);
     await load();
   } catch (e) { toast("Error: " + e.message); }
 }
@@ -176,7 +182,7 @@ $("#toggle-audit").onclick = async () => {
   box.classList.toggle("hidden");
   if (box.classList.contains("hidden")) return;
   const rows = await api("/api/audit");
-  box.querySelector("tbody").innerHTML = rows.map((r) => `<tr><td>${esc(r.ts)}</td><td>${esc(r.event)}</td><td>${esc(r.proposal_id ?? "")}</td><td>${esc(r.mode ?? "")}</td><td><pre>${esc(JSON.stringify(r.detail))}</pre></td></tr>`).join("");
+  box.querySelector("tbody").innerHTML = rows.map((r) => `<tr><td>${esc(r.ts)}</td><td>${statusPill(r.event)}</td><td>${esc(r.proposal_id ?? "")}</td><td>${esc(r.mode ?? "")}</td><td><pre>${esc(JSON.stringify(r.detail))}</pre></td></tr>`).join("");
 };
 
 load().catch((e) => toast("Load error: " + e.message));

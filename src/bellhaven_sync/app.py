@@ -53,7 +53,7 @@ def create_app(settings: Settings | None = None, crm_transport=None, fixtures_di
             by_cat_pending: dict[str, int] = {}
             for r in rows:
                 by_status[r["status"]] = by_status.get(r["status"], 0) + 1
-                if r["status"] in ("pending", "failed"):
+                if r["status"] in db.OPEN_STATUSES:
                     by_cat_pending[r["category"]] = by_cat_pending.get(r["category"], 0) + 1
             return {
                 "mode": settings.sync_mode,

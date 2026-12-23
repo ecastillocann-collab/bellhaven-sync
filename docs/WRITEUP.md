@@ -14,7 +14,7 @@ Result on the live data: 35 locations, 121 CRM accounts, 16 confident matches, 2
 
 ## AI tool usage
 
-I used AI coding agents to run a read-only audit of the website and CRM sandbox, scaffold the scraper, matcher, FastAPI/SQLite review app, and mocked-CRM test suite, and draft the documentation. No LLM runs inside the sync pipeline itself: matching and SOP classification are deterministic Python, so every decision is auditable and reproducible. I checked the edge cases directly against the live read-only data, including the home-page Findlay link, the two CHOW accounts against the boundary accounts that have revenue but no AR, the four false-positive name traps, the Kettering three-way duplicate, and Sandusky's overlap with Millstone. I reviewed every proposal before approving any write to the CRM.
+I used AI coding agents to run a read-only audit of the website and CRM sandbox, scaffold the scraper, matcher, FastAPI/SQLite review app, and mocked-CRM test suite, and draft the documentation. No LLM runs inside the sync pipeline itself: matching and SOP classification are deterministic Python, so every decision is auditable and reproducible. I checked the edge cases directly against the live read-only data, including the home-page Findlay link, the two CHOW accounts against the boundary accounts that have revenue but no AR, the four false-positive name traps, the Kettering three-way duplicate, and Sandusky's overlap with Millstone. Every proposal is reviewed in the app before any write is applied.
 
 ## What I would build next
 

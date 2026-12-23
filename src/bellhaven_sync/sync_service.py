@@ -116,20 +116,29 @@ def _extract_id(resp_body: Any) -> str | None:
 
 
 def approve(conn, proposal_id: int, client: CRMClient, operator_note: str = "", fallback: bool = False) -> dict:
-    """Execute a proposal's write steps. In dry-run the client simulates and sends nothing."""
+    """Execute a proposal's write steps.
+
+    In dry-run the client sends nothing and the proposal becomes `simulated`, which is still open:
+    a later live approval executes the real writes. Simulating it again is a no-op.
+    """
     p = db.get_proposal(conn, proposal_id)
     if not p:
         raise DecisionError("Proposal not found", 404)
-    if p["status"] not in ("pending", "failed"):
-        raise DecisionError(f"Proposal is {p['status']}; only pending or failed proposals can be approved")
+    if p["status"] not in db.OPEN_STATUSES:
+        raise DecisionError(f"Proposal is {p['status']}; only open proposals can be approved")
+    if client.dry_run and p["status"] == "simulated":
+        return p
     mode = "dry_run" if client.dry_run else "live"
-    prior = p.get("execution") or {}
-    results: list[dict] = list(prior.get("steps", [])) if p["status"] == "failed" else []
-    done_steps = {r["step"] for r in results if r.get("ok")}
-    captured: dict[str, str] = dict(prior.get("captured", {}))
+    # Resume only from real CRM calls. Simulated steps and their placeholder ids never carry over.
+    results: list[dict] = db.real_steps(p.get("execution"))
+    done = {r["step"]: r for r in results if r.get("ok")}
+    captured: dict[str, str] = {
+        s["capture_id_as"]: done[s["step"]]["created_account_id"]
+        for s in p["steps"] if s.get("capture_id_as") and s["step"] in done
+    }
 
     for step in p["steps"]:
-        if step["step"] in done_steps:
+        if step["step"] in done:
             continue  # resume a partially applied multi-step proposal without repeating writes
         path = _fill(step["path"], captured)
         body = _fill(step["body"], captured)
@@ -173,8 +182,9 @@ def approve(conn, proposal_id: int, client: CRMClient, operator_note: str = "", 
         results.append(entry)
 
     execution = {"mode": mode, "steps": results, "captured": captured}
-    db.set_decision(conn, proposal_id, "approved", operator_note or None, execution)
-    db.log(conn, "approved", proposal_id, mode, {"operator_note": operator_note, **execution})
+    outcome = "simulated" if client.dry_run else "approved"
+    db.set_decision(conn, proposal_id, outcome, operator_note or None, execution)
+    db.log(conn, outcome, proposal_id, mode, {"operator_note": operator_note, **execution})
     conn.commit()
     return db.get_proposal(conn, proposal_id)
 
@@ -193,8 +203,8 @@ def reject(conn, proposal_id: int, operator_note: str = "", mode: str = "dry_run
     p = db.get_proposal(conn, proposal_id)
     if not p:
         raise DecisionError("Proposal not found", 404)
-    if p["status"] not in ("pending", "failed"):
-        raise DecisionError(f"Proposal is {p['status']}; only pending or failed proposals can be rejected")
+    if p["status"] not in db.OPEN_STATUSES:
+        raise DecisionError(f"Proposal is {p['status']}; only open proposals can be rejected")
     db.set_decision(conn, proposal_id, "rejected", operator_note or None)
     db.log(conn, "rejected", proposal_id, mode, {"operator_note": operator_note, "crm_writes": 0})
     conn.commit()
@@ -202,17 +212,19 @@ def reject(conn, proposal_id: int, operator_note: str = "", mode: str = "dry_run
 
 
 def export_report(conn, out_dir: str | Path, mode: str) -> dict[str, str]:
-    """Write pending proposals as JSON + Markdown (used by the daily workflow)."""
+    """Write open proposals (pending, failed, simulated) as JSON + Markdown (used by the daily workflow)."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    pending = db.list_proposals(conn, status="pending")
+    pending = db.list_open(conn)
+    simulated = sum(1 for p in pending if p["status"] == "simulated")
     run = db.latest_run(conn)
-    payload = {"mode": mode, "latest_run": run, "pending_count": len(pending), "pending": pending}
+    payload = {"mode": mode, "latest_run": run, "pending_count": len(pending),
+               "simulated_count": simulated, "pending": pending}
     jp = out / "pending_proposals.json"
     jp.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
     lines = ["# Bellhaven sync: pending proposals", "",
              f"Mode: `{mode}` (read-only; nothing is written to the CRM by this report)", "",
-             f"Pending: **{len(pending)}**", ""]
+             f"Pending: **{len(pending)}** (including {simulated} simulated in dry-run, not yet applied)", ""]
     if run and run.get("summary"):
         s = run["summary"]
         lines += [f"Website locations: {s.get('website_locations')} · CRM accounts: {s.get('crm_accounts')} · "
@@ -220,8 +232,9 @@ def export_report(conn, out_dir: str | Path, mode: str) -> dict[str, str]:
                   "| Category | Count |", "|---|---|"]
         lines += [f"| {k} | {v} |" for k, v in sorted(s.get("proposals_by_category", {}).items())]
         lines.append("")
-    lines += ["| # | Category | Proposal | Targets |", "|---|---|---|---|"]
-    lines += [f"| {p['id']} | {p['category']} | {p['title']} | {', '.join(p['target_account_ids']) or '-'} |"
+    lines += ["| # | Status | Category | Proposal | Targets |", "|---|---|---|---|---|"]
+    lines += [f"| {p['id']} | {p['status']} | {p['category']} | {p['title']} | "
+              f"{', '.join(p['target_account_ids']) or '-'} |"
               for p in pending]
     mp = out / "pending_proposals.md"
     mp.write_text("\n".join(lines) + "\n", encoding="utf-8")
