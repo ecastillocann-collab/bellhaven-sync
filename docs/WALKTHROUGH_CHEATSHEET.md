@@ -11,7 +11,7 @@
 3. **(0:30)** **CHOW Split** tab → Marietta. Point at the billing badge ($51,250 revenue, $3,800 AR). Show step 1 POST under Bellhaven and step 2 PATCH on the old account with only `chow_current_account` + note.
 4. **(0:55)** **Kettering 3-Way** tab. Show one create and three duplicate links, plus the "Needs reviewer decision" flag.
 5. **(1:15)** **Missing from Website** tab → Sandusky. Show the Millstone note and $130,000 / $5,200.
-6. **(1:30)** Approve one item, reject another. Open **Audit Log** to show both decisions and the simulated responses.
+6. **(1:30)** Approve one item, reject another. **Recommended Reject: Grove City (`001TZCSTBZFM6K5BGN`, Field Fixes tab).** It is already correctly linked under Bellhaven with the right address; the only proposed change is the cosmetic name tweak "Bellhaven Rehab and Nursing of Grove City" → "Bellhaven Rehabilitation & Nursing of Grove City". Rejecting it meets the "reject one" requirement on camera without leaving bad CRM data behind. Pick something clear-cut to Approve, such as the Marietta CHOW split or Portsmouth's transposed ZIP. Open **Audit Log** to show both decisions and the simulated responses.
 7. **(1:45)** Click **Run Sync** again. The decided items do not come back.
 
 ## Likely questions
