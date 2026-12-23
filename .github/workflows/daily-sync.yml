@@ -1,0 +1,36 @@
+name: Daily Bellhaven sync (read-only)
+
+on:
+  schedule:
+    - cron: "0 11 * * *"  # 06:00 America/Toronto (EST)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      SYNC_MODE: dry_run          # enforced: this job never writes to the CRM
+      CRM_BASE_URL: https://analyst-assessment-production.up.railway.app/api/v1
+      CRM_API_TOKEN: ${{ secrets.CRM_API_TOKEN }}
+      BELLHAVEN_WEBSITE_URL: https://analyst-assessment-production.up.railway.app
+      BELLHAVEN_PARENT_ID: 0015QAPLGS3FVYEEEM
+      DB_PATH: data/bellhaven_sync.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Tests (mocked CRM only)
+        run: pytest -v
+      - name: Read-only sync (GET only) + pending report
+        run: python run.py sync --report reports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pending-proposals
+          path: reports/
+          if-no-files-found: error

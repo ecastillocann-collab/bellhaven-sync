@@ -1,0 +1,172 @@
+{
+ "confident_noop": [
+  [
+   "bellhaven-court-of-altoona",
+   "0011D2P3CWSHMF81C8"
+  ],
+  [
+   "bellhaven-of-defiance",
+   "001R4PXTUD9R6FNN8V"
+  ],
+  [
+   "bellhaven-of-goshen",
+   "001JQER1RMYKNRLNME"
+  ],
+  [
+   "bellhaven-of-kalamazoo",
+   "001NSHWKQD0YJLPQ20"
+  ],
+  [
+   "bellhaven-of-maplewood",
+   "001L3LGR6W69J8DYYV"
+  ],
+  [
+   "bellhaven-of-marion",
+   "0015L38R1Z5947ZZP7"
+  ],
+  [
+   "bellhaven-of-meadville",
+   "001KC1NG7EZDEKKA3T"
+  ],
+  [
+   "bellhaven-of-new-carlisle",
+   "001AQGPZ5G5VRES536"
+  ],
+  [
+   "bellhaven-of-owosso",
+   "001EGU7BMJ942ZTRE6"
+  ],
+  [
+   "bellhaven-of-saline",
+   "001MVVAPY6U5TVYRC4"
+  ],
+  [
+   "bellhaven-of-wooster",
+   "001W5G121A7SMRP58M"
+  ],
+  [
+   "bellhaven-terrace-of-akron",
+   "0019Y4J61ZBG4R00CD"
+  ],
+  [
+   "bellhaven-woods-of-toledo",
+   "0014DHACE6WQU3RMM5"
+  ],
+  [
+   "bellhaven-gardens-of-monroe",
+   "001U1750VLVJAGG1S5"
+  ],
+  [
+   "bellhaven-of-port-clinton",
+   "001UELXDAKFRKB8932"
+  ],
+  [
+   "bellhaven-shores-of-erie",
+   "001CVBBCSDM7YHN220"
+  ]
+ ],
+ "needs_fix_same_parent": [
+  [
+   "bellhaven-at-sycamore-ridge",
+   "00191H7JR16471SZ34"
+  ],
+  [
+   "bellhaven-healthcare-centre-of-ashland",
+   "001RJ0D7Z5MAZN5HX5"
+  ],
+  [
+   "bellhaven-of-ashtabula",
+   "001NXP9X46CWEPSLSV"
+  ],
+  [
+   "bellhaven-of-chagrin-falls",
+   "001RJU1X4NBWC1Q0G7"
+  ],
+  [
+   "bellhaven-of-chesterton",
+   "0013NUZQHQUEZ8DXEG"
+  ],
+  [
+   "bellhaven-of-portsmouth",
+   "001CF3LDWVRGL09P4F"
+  ],
+  [
+   "bellhaven-rehabilitation-nursing-of-grove-city",
+   "001TZCSTBZFM6K5BGN"
+  ],
+  [
+   "bellhaven-willow-creek",
+   "0017MN2JYAJBDS8WQZ"
+  ],
+  [
+   "the-arbors-at-bellhaven-dayton",
+   "0010KJFP601YNTZVDA"
+  ]
+ ],
+ "reparent_direct": [
+  [
+   "bellhaven-crossings-of-lima",
+   "001LGFPBJY4N9MB6KL"
+  ],
+  [
+   "bellhaven-meadows-of-findlay",
+   "001UKEFGADQ8YCZ4YM"
+  ],
+  [
+   "bellhaven-of-zanesville",
+   "001H1JMVZWP46D5VUF"
+  ]
+ ],
+ "reparent_chow": [
+  [
+   "bellhaven-of-marietta",
+   "001A34WFSUYHCRBLFT"
+  ],
+  [
+   "bellhaven-of-tiffin",
+   "001U6RW32TY0WSXZZB"
+  ]
+ ],
+ "kettering_three_legacy_records": [
+  [
+   "bellhaven-of-kettering",
+   [
+    "0016KTS1UAWBRXS09J",
+    "001WR41PYNWXCAE2X4",
+    "001B7XZAA3AFALS9GP"
+   ]
+  ]
+ ],
+ "missing_from_crm": [
+  "amberly-manor",
+  "bellhaven-at-union-square",
+  "bellhaven-of-batavia",
+  "bellhaven-of-carlisle"
+ ],
+ "duplicate_losers": {
+  "owosso": [
+   "001QU150PM4Z15UA71"
+  ],
+  "monroe": [
+   "0011AB44D05WLA9HTX",
+   "00159PL81N38KM4FHM"
+  ],
+  "port_clinton": [
+   "001JD2MWRA74LTSN24"
+  ],
+  "erie": [
+   "001BLYF02K97SZLZHH"
+  ]
+ },
+ "bellhaven_children_not_on_website": [
+  "00116ETS45BL7DTQP7",
+  "0016PVXH4B25HWR7QE",
+  "001SXSF4ELF0Z2LGDM"
+ ],
+ "name_collision_traps": {
+  "amberly-manor": "0015D74ZLRY810RGY5",
+  "bellhaven-at-union-square": "001GNU41AVXZRLLJ9P",
+  "bellhaven-of-carlisle": "001AQGPZ5G5VRES536",
+  "bellhaven-of-maplewood_nonmatch": "0019M1Z45PGV2DJ971"
+ }
+}

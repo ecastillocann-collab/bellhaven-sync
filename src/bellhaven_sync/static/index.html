@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellhaven CRM Sync — Review</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="eyebrow">Bellhaven Senior Living · Sales Operations</div>
+    <h1>CRM Sync Review</h1>
+  </div>
+  <div class="header-actions">
+    <span id="mode-badge" class="mode">…</span>
+    <button id="run-sync" class="btn">Run Sync</button>
+    <button id="toggle-audit" class="btn ghost">Audit Log</button>
+  </div>
+</header>
+
+<div id="mode-banner" class="banner"></div>
+
+<section id="kpis" class="kpis"></section>
+
+<nav id="tabs" class="tabs"></nav>
+
+<main>
+  <section id="list" class="list"></section>
+  <section id="detail" class="detail"><p class="muted">Select a proposal to review the evidence and exact write payloads.</p></section>
+</main>
+
+<section id="audit" class="audit hidden">
+  <h2>Audit Log</h2>
+  <table><thead><tr><th>Time (UTC)</th><th>Event</th><th>Proposal</th><th>Mode</th><th>Detail</th></tr></thead><tbody></tbody></table>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
