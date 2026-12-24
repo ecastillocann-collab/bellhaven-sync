@@ -1,6 +1,7 @@
 """In-memory mock of the Bellhaven CRM API for write tests. Never touches the network."""
 import copy
 import json
+import time
 
 import httpx
 
@@ -8,7 +9,8 @@ from conftest import FIX
 
 
 class MockCRM:
-    def __init__(self, reject_needs_review: bool = False):
+    def __init__(self, reject_needs_review: bool = False, post_delay: float = 0):
+        self.post_delay = post_delay  # widens the race window in concurrency tests
         self.accounts = {a["account_id"]: copy.deepcopy(a) for a in json.loads((FIX / "crm_accounts.json").read_text())}
         self.writes: list[tuple[str, str, dict]] = []
         self.reads = 0
@@ -32,6 +34,7 @@ class MockCRM:
         body = json.loads(request.content or b"{}")
         self.writes.append((request.method, path, body))
         if request.method == "POST" and path.endswith("/accounts"):
+            time.sleep(self.post_delay)
             self._n += 1
             aid = f"001NEW{self._n:012d}"
             rec = {"account_id": aid, "parent_name": "", "lifetime_revenue": 0, "outstanding_ar": 0,

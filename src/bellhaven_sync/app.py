@@ -48,6 +48,7 @@ def create_app(settings: Settings | None = None, crm_transport=None, fixtures_di
     def status():
         c = conn()
         try:
+            db.release_stale_claims(c)  # the UI polls this first, so interrupted approvals become retryable
             rows = db.list_proposals(c)
             by_status: dict[str, int] = {}
             by_cat_pending: dict[str, int] = {}

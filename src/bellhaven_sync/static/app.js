@@ -10,7 +10,9 @@ const FIELDS = [["name", "Name"], ["parent_name", "Parent"], ["street", "Street"
   ["outstanding_ar", "Outstanding AR"], ["account_id", "Account ID"]];
 
 const isOpen = (p) => ["pending", "failed", "simulated"].includes(p.status);
+const isUndecided = (p) => isOpen(p) || p.status === "approving"; // approving: another request is writing it now
 let state = { status: null, proposals: [], tab: "all", selected: null };
+let deciding = null; // { id, button } while an approve/reject request is in flight
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (v) => "$" + Number(v || 0).toLocaleString("en-US");
@@ -46,7 +48,7 @@ function renderKpis() {
   const s = state.status.by_status || {};
   const run = state.status.latest_run && state.status.latest_run.summary;
   const k = [
-    ["Pending", (s.pending || 0) + (s.failed || 0) + (s.simulated || 0)],
+    ["Pending", (s.pending || 0) + (s.failed || 0) + (s.simulated || 0) + (s.approving || 0)],
     ["Simulated (still pending)", s.simulated || 0], ["Approved", s.approved || 0], ["Rejected", s.rejected || 0],
     ["Confident matches (no-op)", run ? run.confident_matches_noop : "–"],
   ];
@@ -55,10 +57,10 @@ function renderKpis() {
 }
 
 function visible() {
-  if (state.tab === "all") return state.proposals.filter(isOpen);
+  if (state.tab === "all") return state.proposals.filter(isUndecided);
   if (state.tab === "simulated") return state.proposals.filter((p) => p.status === "simulated");
-  if (state.tab === "decided") return state.proposals.filter((p) => !isOpen(p));
-  return state.proposals.filter((p) => isOpen(p) && p.category === state.tab);
+  if (state.tab === "decided") return state.proposals.filter((p) => !isUndecided(p));
+  return state.proposals.filter((p) => isUndecided(p) && p.category === state.tab);
 }
 
 function renderTabs() {
@@ -154,22 +156,47 @@ function renderDetail(p) {
           : `<button class="btn" id="approve">${state.status.dry_run ? "Approve (dry-run)" : "Approve &amp; write to CRM"}</button>`}
         ${needsFallback ? `<button class="btn" id="fallback">Approve with note-only fallback</button>` : ""}
         <button class="btn danger" id="reject">Reject</button>
-      </div>` : ""}`;
+      </div>` : ""}
+    ${p.status === "approving" ? `<p class="muted">Approval in progress. If it was interrupted, it comes back as failed after about 5 minutes and can be retried.</p>` : ""}`;
   if (open) {
     if (!alreadySimulated) $("#approve").onclick = () => decide(p.id, "approve", false);
     $("#reject").onclick = () => decide(p.id, "reject", false);
     if (needsFallback) $("#fallback").onclick = () => decide(p.id, "approve", true);
+    if (deciding) setBusy(true, deciding.id === p.id ? deciding.button : null); // re-rendered mid-request
+  }
+}
+
+function setBusy(busy, clicked) {
+  for (const id of ["approve", "fallback", "reject"]) {
+    const b = $("#" + id);
+    if (!b) continue;
+    b.disabled = busy;
+    if (busy && id === clicked) {
+      b.dataset.label = b.textContent;
+      b.textContent = "Working…";
+      b.setAttribute("aria-busy", "true");
+    } else if (!busy && b.dataset.label) {
+      b.textContent = b.dataset.label;
+      delete b.dataset.label;
+      b.removeAttribute("aria-busy");
+    }
   }
 }
 
 async function decide(id, action, fallback) {
+  if (deciding) return;
+  deciding = { id, button: fallback ? "fallback" : action };
+  setBusy(true, deciding.button);
   const note = ($("#op-note") || {}).value || "";
   try {
     const res = await api(`/api/proposals/${id}/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ note, fallback }) });
-    if (res.status === "failed") toast("CRM rejected a write. See Execution for the API error" + ((res.execution.steps || []).some((s) => s.fallback_available) ? " — a note-only fallback is available." : "."));
+    if (res.status === "failed") toast("Approval did not finish. See Execution for the error" + ((res.execution.steps || []).some((s) => s.fallback_available) ? " — a note-only fallback is available." : "."));
+    else if (action === "reject" ? res.status !== "rejected" : ["rejected", "approving"].includes(res.status))
+      toast(`Proposal #${id} is already ${res.status}; this click changed nothing.`);
     else toast(`Proposal #${id} ${res.status}${res.status === "simulated" ? " (no CRM write, still open)" : ""}`);
     await load();
   } catch (e) { toast("Error: " + e.message); }
+  finally { deciding = null; setBusy(false); }
 }
 
 $("#run-sync").onclick = async () => {

@@ -16,6 +16,7 @@ h2 { font-weight:normal; color:var(--green); }
 .btn.ghost { background:#fff; color:var(--green); }
 .btn.danger { background:#fff; color:var(--red); border-color:var(--red); }
 .btn:disabled { opacity:.45; cursor:default; }
+.btn[aria-busy="true"] { cursor:progress; }
 .kpis { display:flex; flex-wrap:wrap; gap:12px; padding:18px 32px 6px; }
 .kpi { background:#fff; border:1px solid var(--line); border-radius:4px; padding:10px 16px; min-width:110px; }
 .kpi .n { font-size:24px; color:var(--green); }

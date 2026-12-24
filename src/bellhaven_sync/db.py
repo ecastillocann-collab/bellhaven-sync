@@ -7,16 +7,24 @@ the older open version (same logical key, different fingerprint) is marked super
 
 A dry-run approval is stored as `simulated`. That is still an open status: the proposal stays in
 the review queue and can later be approved in live mode or rejected.
+
+`approving` is a short-lived claim held while one request executes the write steps. It is taken with
+a conditional UPDATE, so only one of several concurrent requests can win it. If the process dies
+mid-approval the claim goes stale and release_stale_claims() turns it into `failed`, which is
+retryable. Staleness is judged by age instead of resetting at startup, because a second process
+opening the same database must not release a claim that is still being worked on.
 """
 from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 OPEN_STATUSES = ("pending", "failed", "simulated")
+# The claim is refreshed before every CRM step, so this only has to outlast one step (30 s timeouts).
+CLAIM_STALE_SECONDS = 300
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS proposals (
@@ -201,10 +209,44 @@ def set_decision(conn: sqlite3.Connection, proposal_id: int, status: str, operat
     conn.commit()
 
 
-def save_execution(conn: sqlite3.Connection, proposal_id: int, execution: Any) -> None:
-    conn.execute("UPDATE proposals SET execution=?, updated_at=? WHERE id=?",
-                 (json.dumps(execution, default=str), now(), proposal_id))
+def claim(conn: sqlite3.Connection, proposal_id: int, new_status: str, from_statuses: tuple[str, ...]) -> bool:
+    """Atomically move a proposal to new_status. False means its status did not allow it (any more).
+
+    While a proposal is `approving`, decided_at holds the time the claim was taken or last refreshed.
+    """
+    marks = ",".join("?" * len(from_statuses))
+    cur = conn.execute(f"UPDATE proposals SET status=?, decided_at=?, updated_at=? WHERE id=? AND status IN ({marks})",
+                       (new_status, now(), now(), proposal_id, *from_statuses))
     conn.commit()
+    return cur.rowcount == 1
+
+
+def save_progress(conn: sqlite3.Connection, proposal_id: int, execution: Any) -> None:
+    """Persist completed steps plus the one about to be sent, and refresh the claim."""
+    conn.execute("UPDATE proposals SET execution=?, decided_at=?, updated_at=? WHERE id=?",
+                 (json.dumps(execution, default=str), now(), now(), proposal_id))
+    conn.commit()
+
+
+def release_stale_claims(conn: sqlite3.Connection) -> list[int]:
+    """Turn abandoned `approving` claims into `failed`, keeping the steps already recorded."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=CLAIM_STALE_SECONDS)).isoformat(timespec="seconds")
+    released = []
+    for r in conn.execute("SELECT id, execution, decided_at FROM proposals WHERE status='approving' AND decided_at < ?",
+                          (cutoff,)).fetchall():
+        execution = json.loads(r["execution"]) if r["execution"] else {"steps": []}
+        execution["error"] = "Approval was interrupted before it finished. Approve again to run the remaining steps."
+        if (execution.get("in_flight") or {}).get("method") == "POST":
+            execution["error"] += (" The create request may have reached the CRM: check there for the new account "
+                                   "first, because approving again sends the create again.")
+        cur = conn.execute("UPDATE proposals SET status='failed', execution=?, updated_at=? "
+                           "WHERE id=? AND status='approving' AND decided_at=?",
+                           (json.dumps(execution), now(), r["id"], r["decided_at"]))
+        if cur.rowcount:
+            log(conn, "approve_interrupted", r["id"], execution.get("mode"), execution)
+            released.append(r["id"])
+        conn.commit()
+    return released
 
 
 def list_audit(conn: sqlite3.Connection, limit: int = 500) -> list[dict]:

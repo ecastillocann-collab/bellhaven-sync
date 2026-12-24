@@ -158,13 +158,15 @@ def test_reject_makes_zero_crm_writes(tmp_path):
     assert sum(1 for a in audit if a["event"] == "rejected") == 27
 
 
-def test_cannot_decide_twice(tmp_path):
+def test_deciding_twice_returns_existing_result(tmp_path):
     mock = MockCRM()
     _, c, _ = _app(tmp_path, "live", mock)
     p = _find(c, "create", slug="bellhaven-of-batavia")
-    assert c.post(f"/api/proposals/{p['id']}/approve", json={}).status_code == 200
-    assert c.post(f"/api/proposals/{p['id']}/approve", json={}).status_code == 409
-    assert c.post(f"/api/proposals/{p['id']}/reject", json={}).status_code == 409
+    first = c.post(f"/api/proposals/{p['id']}/approve", json={})
+    assert first.status_code == 200 and first.json()["status"] == "approved"
+    for action in ("approve", "reject"):
+        again = c.post(f"/api/proposals/{p['id']}/{action}", json={"note": "again"})
+        assert again.status_code == 200 and again.json() == first.json()
     assert len(mock.writes) == 1
 
 

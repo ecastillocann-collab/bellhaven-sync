@@ -60,7 +60,10 @@ def test_simulated_then_live_approve_executes_writes(tmp_path):
     assert mock.accounts[MARIETTA]["chow_current_account"] == new_id
     assert "DRYRUN" not in json.dumps(mock.writes) + json.dumps(res["execution"])
     assert _events(live, pid) == [("approved", "live"), ("simulated", "dry_run")]
-    assert live.post(f"/api/proposals/{pid}/approve", json={}).status_code == 409
+    assert _approve(live, pid) == res
+    assert _approve(dry, pid) == res
+    assert len(mock.writes) == 2
+    assert _events(live, pid) == [("approved", "live"), ("simulated", "dry_run")]
 
 
 def test_simulated_counts_as_open(tmp_path):
@@ -97,7 +100,7 @@ def test_simulated_can_be_rejected(tmp_path):
     pid = _marietta(c)["id"]
     _approve(c, pid)
     assert c.post(f"/api/proposals/{pid}/reject", json={}).json()["status"] == "rejected"
-    assert c.post(f"/api/proposals/{pid}/approve", json={}).status_code == 409
+    assert _approve(c, pid)["status"] == "rejected"
     assert mock.writes == []
 
 

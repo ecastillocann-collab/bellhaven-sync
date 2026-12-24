@@ -105,6 +105,10 @@ Bellhaven website (HTML)          CRM API (/api/v1/accounts, GET)
 
 Each proposal stores a fingerprint over its logical key and the source fields behind it. Re-running sync leaves approved and rejected proposals alone, and a `simulated` proposal stays `simulated` and open. If the source data changes, the fingerprint changes: a new pending proposal is created and any older open version is marked superseded.
 
+Approve and Reject are idempotent too. The first request claims the proposal with an atomic status change (`approving`), so a double-click or a concurrent request sends no second write. It waits up to 30 seconds for the running approval and returns that result with HTTP 200. The first decision stands: approving a rejected proposal, or rejecting an approved one, changes nothing. Superseded proposals are still refused with 409.
+
+If the app dies mid-approval, the claim expires after 5 minutes and the proposal becomes `failed`. Approving it again runs only the steps not recorded as done. If a create was in flight at that moment, its outcome is unknown, so the proposal's error asks you to check the CRM before retrying.
+
 ## Review UI
 
 - Mode badge and banner (DRY-RUN / LIVE), **Run Sync**, **Audit Log**.
