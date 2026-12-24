@@ -113,8 +113,11 @@ function billingBadge(p) {
   const accts = (ev.crm || []);
   if (!["chow_split", "reparent", "missing_from_website", "duplicate", "kettering"].includes(p.category)) return "";
   return accts.map((c) => {
-    const trig = Number(c.lifetime_revenue) > 0 && Number(c.outstanding_ar) > 0;
-    return `<div class="chow-badge ${trig ? "trigger" : ""}"><b>${trig ? "CHOW billing trigger" : "Billing"}</b> · ${esc(c.name)} (${esc(c.account_id)}): lifetime revenue <b>${money(c.lifetime_revenue)}</b>, outstanding AR <b>${money(c.outstanding_ar)}</b>${trig ? " — both &gt; 0: keep old account, create new under Bellhaven" : ""}</div>`;
+    const rev = Number(c.lifetime_revenue) > 0, ar = Number(c.outstanding_ar) > 0;
+    const trig = p.category === "chow_split" && rev && ar;
+    const note = trig ? " — both &gt; 0: keep old account, create new under Bellhaven"
+      : p.category === "missing_from_website" && (rev || ar) ? " — billing history: review before any status change" : "";
+    return `<div class="chow-badge ${trig ? "trigger" : ""}"><b>${trig ? "CHOW billing trigger" : "Billing"}</b> · ${esc(c.name)} (${esc(c.account_id)}): lifetime revenue <b>${money(c.lifetime_revenue)}</b>, outstanding AR <b>${money(c.outstanding_ar)}</b>${note}</div>`;
   }).join("");
 }
 

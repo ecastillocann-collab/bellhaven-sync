@@ -6,6 +6,11 @@ Matching rules (in order):
 Name similarity alone never creates a match, and state/city must agree, which blocks the
 same-name / different-place traps (Amberly Manor CO, New Carlisle OH vs Carlisle PA,
 Union Square 240 Market St, Maplewood 431 Main St).
+
+Billing safeguards:
+  - An account with chow_current_account set was retired by a CHOW split. It is never a candidate
+    and never reported as missing from the website, so it stays exactly as it is.
+  - An account with lifetime revenue > 0 or outstanding AR > 0 is never marked duplicate/Inactive.
 """
 from __future__ import annotations
 
@@ -81,7 +86,7 @@ def find_candidates(loc: WebsiteLocation, accounts: list[CRMAccount]) -> list[tu
     zip_ = normalize_zip(loc.zip)
     out = []
     for a in accounts:
-        if a.is_parent_account or a.duplicate_of_account:
+        if a.is_parent_account or a.duplicate_of_account or a.is_chow_predecessor:
             continue
         if normalize_state(a.billing_state) != st or normalize_city(a.billing_city) != city:
             continue  # state/city guard
@@ -187,13 +192,14 @@ def build_proposals(
                 crm_name=survivor.name, match_basis=basis[survivor.account_id],
             ))
         for loser in losers:
-            proposals.append(_duplicate(loc, loser, survivor))
+            if not loser.has_billing:
+                proposals.append(_duplicate(loc, loser, survivor))
 
     # Bellhaven children that no website location accounts for.
     for a in accounts:
         if a.parent_id != parent_id or a.account_id in claimed or a.is_parent_account:
             continue
-        if a.duplicate_of_account or a.status in ("Inactive", "Needs Review"):
+        if a.duplicate_of_account or a.is_chow_predecessor or a.status in ("Inactive", "Needs Review"):
             continue
         proposals.append(_missing_from_website(a, accounts, locations))
 
@@ -274,11 +280,21 @@ def _ownership_change(loc: WebsiteLocation, a: CRMAccount, parent_id: str) -> Pr
 def _kettering(loc: WebsiteLocation, legacy: list[CRMAccount], parent_id: str) -> Proposal:
     legacy = sorted(legacy, key=lambda x: x.account_id)
     ids = [a.account_id for a in legacy]
-    note_new = (f"{SOURCE_TAG} Created as the single Bellhaven account for {loc.name}; consolidates legacy records "
-                + ", ".join(ids) + ".")
+    retire = [a for a in legacy if not a.has_billing]
+    keep = [a for a in legacy if a.has_billing]
+    note_new = f"{SOURCE_TAG} Created as the single Bellhaven account for {loc.name}"
+    if retire:
+        note_new += "; consolidates legacy records " + ", ".join(a.account_id for a in retire)
+    note_new += "."
+    flags = ["Needs reviewer decision", "Alternative: re-parent + rename one legacy record, mark the others duplicate"]
+    outcome = "mark all legacy records duplicate + Inactive."
+    if keep:
+        kept = ", ".join(a.account_id for a in keep)
+        outcome = f"mark legacy records without billing duplicate + Inactive, and leave {kept} unchanged (billing history)."
+        flags.append(f"Billing history: {kept} left unchanged")
     steps = [WriteStep(step=1, method="POST", path="/accounts", body=_new_account_body(loc, parent_id, note_new),
                        description=f"Create {loc.name} under Bellhaven", capture_id_as="created_account_id")]
-    for i, a in enumerate(legacy, start=2):
+    for i, a in enumerate(retire, start=2):
         steps.append(WriteStep(
             step=i, method="PATCH", path=f"/accounts/{a.account_id}",
             body={"duplicate_of_account": CREATED, "status": "Inactive",
@@ -291,11 +307,11 @@ def _kettering(loc: WebsiteLocation, legacy: list[CRMAccount], parent_id: str) -
         title=f"Consolidate {len(legacy)} legacy records for {loc.name}",
         website_slug=loc.slug, target_account_ids=ids,
         reason=(f"{len(legacy)} CRM records share {loc.address}, {loc.city} {loc.state}, none under Bellhaven "
-                f"(revenue/AR: {billing}). Default: create one clean {loc.name} under Bellhaven and mark all legacy "
-                "records duplicate + Inactive. Needs reviewer decision."),
+                f"(revenue/AR: {billing}). Default: create one clean {loc.name} under Bellhaven and {outcome} "
+                "Needs reviewer decision."),
         evidence={"website": _web_evidence(loc), "crm": [_crm_evidence(a) for a in legacy]},
         steps=steps,
-        flags=["Needs reviewer decision", "Alternative: re-parent + rename one legacy record, mark the others duplicate"],
+        flags=flags,
         logical_key=f"kettering:{loc.slug}:" + ",".join(ids),
     )
     return _finish(p, [_loc_state(loc)] + [_acct_state(a) for a in legacy])

@@ -68,6 +68,16 @@ class CRMAccount(BaseModel):
     def is_parent_account(self) -> bool:
         return self.name.endswith("(Parent Account)")
 
+    @property
+    def is_chow_predecessor(self) -> bool:
+        """Retired by a CHOW split: kept only for billing history, so no proposal may target it."""
+        return bool(self.chow_current_account.strip())
+
+    @property
+    def has_billing(self) -> bool:
+        """Any revenue or AR: never mark this account duplicate/Inactive."""
+        return self.lifetime_revenue > 0 or self.outstanding_ar > 0
+
 
 class WriteStep(BaseModel):
     """One CRM write. Placeholders like {{created_account_id}} are filled from earlier step results."""

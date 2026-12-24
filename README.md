@@ -95,7 +95,8 @@ Bellhaven website (HTML)          CRM API (/api/v1/accounts, GET)
 | Under Bellhaven, name/street/ZIP differs | Field fix (PATCH) |
 | Not under Bellhaven, revenue > 0 and AR > 0 | CHOW split: POST new account under Bellhaven, then PATCH old account with `chow_current_account` + note. Old `parent_id` and `status` untouched |
 | Not under Bellhaven, not both > 0 | Direct re-parent (PATCH `parent_id`), rename if needed |
-| Several records at one address, one under Bellhaven | Survivor = Bellhaven record; each other copy gets `duplicate_of_account`, `Inactive`, note |
+| Several records at one address, one under Bellhaven | Survivor = Bellhaven record; each other copy gets `duplicate_of_account`, `Inactive`, note. A copy with revenue > 0 or AR > 0 is left unchanged |
+| `chow_current_account` already set | Retired by an earlier CHOW split: never proposed for any change |
 | Several records at one address, none under Bellhaven (Kettering) | Create one Bellhaven account, mark all legacy records duplicate + Inactive (flagged for reviewer) |
 | Website location with no candidate | Create under Bellhaven |
 | Bellhaven child not on website | `status = Needs Review` + note; note-only fallback offered if the API returns 422 |
@@ -109,7 +110,7 @@ Each proposal stores a fingerprint over its logical key and the source fields be
 - Mode badge and banner (DRY-RUN / LIVE), **Run Sync**, **Audit Log**.
 - KPI strip: pending (includes simulated), simulated, approved, rejected, confident no-op matches, pending by category.
 - Tabs: All, CHOW Split, Re-Parent, Field Fix, Create, Duplicate, Kettering 3-Way, Missing from Website, Simulated, Decided.
-- Detail pane: website vs CRM evidence table with differing fields highlighted, billing badge showing lifetime revenue and outstanding AR (highlighted when both > 0), exact JSON payload per step, Approve / Reject with optional note.
+- Detail pane: website vs CRM evidence table with differing fields highlighted, billing badge showing lifetime revenue and outstanding AR (highlighted as the CHOW trigger on CHOW Split proposals only), exact JSON payload per step, Approve / Reject with optional note.
 
 ## Tests
 
